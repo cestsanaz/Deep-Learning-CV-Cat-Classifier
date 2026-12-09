@@ -42,11 +42,69 @@ test_loader = DataLoader(dataset=test_dataset, batch_size=32, shuffle=True)
 
 
 
-model = models.resnet18(pretrained= True, weights=models.ResNet18_Weights.DEFAULT)
+model = models.resnet18(weights=models.ResNet18_Weights.DEFAULT)
 num_ftrs = model.fc.in_features
 model.fc = nn.Linear(num_ftrs, len(dataset.classes))
 model = model.to(device)
 
 criterion = nn.CrossEntropyLoss()
-optimizer = torch.optim.Adam(model.parameters(), learning_rate = 0.0001)
-step_lr_scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, step_size= 7, gamma = 0.1)
+optimizer = torch.optim.Adam(model.parameters(), lr = 0.0001)
+step_lr_scheduler = torch.optim.lr_scheduler.StepLR(optimizer, step_size= 7, gamma = 0.1)
+
+
+num_epochs = 50
+
+for epoch in range(num_epochs):
+    model.train()
+    train_loss = 0.0
+    train_correct = 0
+
+    for images, labels in train_loader:
+        images, labels = images.to(device), labels.to(device)
+
+        optimizer.zero_grad()
+        y_pred = model(images)
+        loss = criterion(y_pred, labels)
+        loss.backward()
+        optimizer.step()
+
+        #baraye inke meangin kole loss ha ro be dast biyaram va i/m poshtesh ro hazf konam chon momkene batch akhar size motefaveti dashte bashe
+        train_loss += loss.item() * images.size(0)
+        #images.size(0) tedaad image haye 1 batch ro mide
+
+        predictions = y_pred.argmax(dim=1)
+
+        train_correct += (predictions == labels).sum().item()
+        #.item() normal python int mide va tensor nemide
+
+    train_loss /= len(train_dataset)
+    train_accuracy = train_correct / len(train_dataset)
+
+    step_lr_scheduler.step()
+
+
+    # CROSS VALIDATION
+
+    #evaluation -> mean & variance freeze mishan, age dropout dashte bashim inactive mishe
+    model.eval()
+    dev_loss = 0.0
+    dev_correct = 0
+
+    with torch.no_grad():
+        for images, labels in dev_loader:
+            images, labels = images.to(device), labels.to(device)
+
+            y_pred = model(images)
+            loss = criterion(y_pred, labels)
+
+            dev_loss += loss.item() * images.size(0)
+            predictions = y_pred.argmax(dim=1)
+            dev_correct += (predictions == labels).sum().item()
+
+    dev_loss /= len(dev_dataset)
+    dev_accuracy = dev_correct / len(dev_dataset)
+
+    print(f"epoch {epoch+1}")
+    print(f"train loss: {train_loss}  -  train accuracy: {train_accuracy}")
+    print(f"dev loss: {dev_loss}  -  dev accuracy: {dev_accuracy}")
+
